@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>현진's Calendar</title>
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0e0e12;
+    --surface: #16161d;
+    --surface2: #1e1e28;
+    --border: #2a2a38;
+    --accent: #c8a97e;
+    --accent2: #7eb8c8;
+    --accent3: #c87ea0;
+    --text: #e8e4dc;
+    --text-dim: #8a8680;
+    --text-soft: #b8b4ac;
+    --done: #4a9e6a;
+    --holiday: #c87ea0;
+    --today-bg: rgba(200,169,126,0.12);
+    --today-border: #c8a97e;
+    --radius: 12px;
+    --shadow: 0 4px 32px rgba(0,0,0,0.5);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Noto Sans KR', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ── Header ── */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 32px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .header-title {
+    font-family: 'Gowun Dodum', serif;
+    font-size: 22px;
+    letter-spacing: 2px;
+    color: var(--accent);
+  }
+  .header-title span { color: var(--text-dim); font-size: 14px; margin-left: 8px; }
+  .view-tabs { display: flex; gap: 4px; }
+  .view-tab {
+    padding: 6px 18px; border-radius: 20px; font-size: 13px; cursor: pointer;
+    border: 1px solid var(--border); background: transparent; color: var(--text-dim);
+    transition: all .2s;
+  }
+  .view-tab.active { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+  .view-tab:hover:not(.active) { border-color: var(--accent); color: var(--accent); }
+
+  /* ── Layout ── */
+  .main { display: flex; flex: 1; overflow: hidden; }
+  .sidebar {
+    width: 280px; min-width: 240px; border-right: 1px solid var(--border);
+    background: var(--surface); padding: 24px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 20px;
+  }
+  .calendar-area { flex: 1; overflow: auto; padding: 24px 28px; }
+
+  /* ── Sidebar: Mini nav ── */
+  .mini-nav { display: flex; align-items: center; justify-content: space-between; }
+  .mini-nav button { background: none; border: none; color: var(--text-dim); cursor: pointer; font-size: 18px; padding: 2px 8px; border-radius: 6px; transition: color .2s; }
+  .mini-nav button:hover { color: var(--accent); }
+  .mini-month { font-size: 15px; font-weight: 600; color: var(--text); }
+
+  /* ── Sidebar: Mini calendar ── */
+  .mini-cal { width: 100%; }
+  .mini-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+  .mini-dow { text-align: center; font-size: 10px; color: var(--text-dim); padding: 4px 0; }
+  .mini-day {
+    text-align: center; font-size: 12px; padding: 5px 2px; border-radius: 6px;
+    cursor: pointer; transition: background .15s; color: var(--text-soft);
+  }
+  .mini-day:hover { background: var(--surface2); }
+  .mini-day.today { background: var(--accent); color: var(--bg); font-weight: 700; }
+  .mini-day.selected { border: 1px solid var(--accent); color: var(--accent); }
+  .mini-day.has-event::after { content: '·'; display: block; color: var(--accent2); font-size: 14px; line-height: 0; margin-top: 2px; }
+  .mini-day.other-month { color: #3a3a48; }
+  .mini-day.holiday-mini { color: var(--holiday) !important; }
+
+  /* ── Sidebar: Sections ── */
+  .sidebar-section { }
+  .sidebar-label {
+    font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text-dim);
+    margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--border);
+  }
+
+  /* ── Sidebar: Today's agenda ── */
+  .agenda-item {
+    display: flex; align-items: flex-start; gap: 8px;
+    padding: 8px 10px; border-radius: 8px; margin-bottom: 6px;
+    background: var(--surface2); cursor: pointer; transition: background .15s;
+  }
+  .agenda-item:hover { background: #222230; }
+  .agenda-emoji { font-size: 16px; min-width: 22px; }
+  .agenda-text { flex: 1; }
+  .agenda-title { font-size: 13px; color: var(--text); line-height: 1.3; }
+  .agenda-title.done { text-decoration: line-through; color: var(--text-dim); }
+  .agenda-date-small { font-size: 11px; color: var(--text-dim); margin-top: 1px; }
+  .agenda-check { font-size: 16px; cursor: pointer; }
+
+  /* ── Add Event Button ── */
+  .add-event-btn {
+    display: flex; align-items: center; gap: 8px;
+    padding: 10px 14px; border-radius: 10px; font-size: 13px;
+    background: var(--accent); color: var(--bg); border: none; cursor: pointer;
+    font-weight: 700; width: 100%; justify-content: center; transition: opacity .2s;
+  }
+  .add-event-btn:hover { opacity: .85; }
+
+  /* ── Add Holiday Button ── */
+  .add-holiday-btn {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 12px; border-radius: 8px; font-size: 13px;
+    background: transparent; color: var(--holiday); border: 1px solid var(--holiday);
+    cursor: pointer; width: 100%; justify-content: center; transition: all .2s; font-weight: 600;
+  }
+  .add-holiday-btn:hover { background: rgba(200,126,160,.1); }
+
+  /* ── Calendar Nav ── */
+  .cal-nav { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; }
+  .cal-nav-btn {
+    background: var(--surface2); border: 1px solid var(--border); color: var(--text-dim);
+    padding: 8px 16px; border-radius: 8px; cursor: pointer; font-size: 16px; transition: all .2s;
+  }
+  .cal-nav-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .cal-title { font-family: 'Gowun Dodum', serif; font-size: 28px; color: var(--text); flex: 1; }
+  .today-btn {
+    background: transparent; border: 1px solid var(--border); color: var(--text-dim);
+    padding: 6px 16px; border-radius: 8px; cursor: pointer; font-size: 13px; transition: all .2s;
+  }
+  .today-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* ── Month View ── */
+  .month-grid { width: 100%; border-collapse: collapse; }
+  .month-grid th {
+    text-align: center; padding: 8px 4px; font-size: 12px; letter-spacing: 1px;
+    color: var(--text-dim); font-weight: 500; border-bottom: 1px solid var(--border);
+  }
+  .month-grid th:first-child { color: var(--holiday); }
+  .month-grid th:last-child { color: var(--accent2); }
+  .month-cell {
+    border: 1px solid var(--border); vertical-align: top; padding: 8px; min-height: 110px;
+    cursor: pointer; transition: background .15s; position: relative;
+  }
+  .month-cell:hover { background: rgba(200,169,126,.04); }
+  .month-cell.today { background: var(--today-bg); border-color: var(--today-border); }
+  .month-cell.other-month .day-num { color: #383848; }
+  .month-cell.holiday-cell { background: rgba(200,126,160,.04); }
+  .day-num { font-size: 13px; font-weight: 600; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; }
+  .day-num .num { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; border-radius: 50%; }
+  .month-cell.today .day-num .num { background: var(--accent); color: var(--bg); }
+  .holiday-label { font-size: 10px; color: var(--holiday); font-weight: 600; }
+  .event-chip {
+    display: flex; align-items: center; gap: 4px;
+    background: var(--surface2); border-radius: 4px; padding: 2px 6px;
+    margin-bottom: 3px; font-size: 11px; cursor: pointer; transition: background .15s;
+    border-left: 2px solid var(--accent2);
+  }
+  .event-chip:hover { background: #222230; }
+  .event-chip.done-chip { border-left-color: var(--done); opacity: .6; }
+  .event-chip .chip-emoji { font-size: 12px; }
+  .event-chip .chip-title { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-soft); }
+  .event-chip.done-chip .chip-title { text-decoration: line-through; }
+  .more-chip { font-size: 11px; color: var(--text-dim); padding: 2px 6px; cursor: pointer; }
+  .more-chip:hover { color: var(--accent); }
+
+  /* ── Week View ── */
+  .week-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+  .week-day-col { background: var(--surface2); border-radius: var(--radius); padding: 14px 10px; min-height: 400px; }
+  .week-day-header { text-align: center; margin-bottom: 12px; }
+  .week-day-name { font-size: 11px; color: var(--text-dim); letter-spacing: 1px; text-transform: uppercase; }
+  .week-day-num { font-size: 22px; font-weight: 700; color: var(--text); margin-top: 2px; }
+  .week-day-col.today-col .week-day-num { color: var(--accent); }
+  .week-day-col.today-col { border: 1px solid rgba(200,169,126,.3); }
+  .week-event {
+    display: flex; align-items: center; gap: 6px;
+    background: var(--surface); border-radius: 6px; padding: 6px 8px;
+    margin-bottom: 6px; cursor: pointer; transition: background .15s;
+    border-left: 2px solid var(--accent2);
+  }
+  .week-event:hover { background: #1a1a24; }
+  .week-event.done-event { opacity: .55; border-left-color: var(--done); }
+  .week-event .we-emoji { font-size: 14px; }
+  .week-event .we-title { font-size: 12px; color: var(--text-soft); flex: 1; }
+  .week-event.done-event .we-title { text-decoration: line-through; }
+  .week-event .we-check { font-size: 14px; }
+
+  /* ── Day View ── */
+  .day-view { max-width: 640px; margin: 0 auto; }
+  .day-header { margin-bottom: 24px; }
+  .day-header-date { font-family: 'Gowun Dodum', serif; font-size: 36px; color: var(--accent); }
+  .day-header-day { font-size: 16px; color: var(--text-dim); margin-top: 4px; }
+  .day-event-card {
+    display: flex; align-items: center; gap: 14px;
+    background: var(--surface2); border-radius: var(--radius); padding: 14px 18px;
+    margin-bottom: 10px; cursor: pointer; transition: all .2s;
+    border-left: 3px solid var(--accent2);
+  }
+  .day-event-card:hover { background: #222230; transform: translateX(4px); }
+  .day-event-card.done-card { border-left-color: var(--done); opacity: .6; }
+  .day-event-emoji { font-size: 24px; }
+  .day-event-info { flex: 1; }
+  .day-event-title { font-size: 15px; font-weight: 500; color: var(--text); }
+  .day-event-card.done-card .day-event-title { text-decoration: line-through; color: var(--text-dim); }
+  .day-event-range { font-size: 12px; color: var(--text-dim); margin-top: 3px; }
+  .day-event-check { font-size: 22px; cursor: pointer; }
+  .no-events { text-align: center; padding: 60px 20px; color: var(--text-dim); }
+  .no-events .no-emoji { font-size: 40px; margin-bottom: 12px; }
+
+  /* ── Modal ── */
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,.7); z-index: 100;
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0; pointer-events: none; transition: opacity .2s;
+  }
+  .modal-overlay.open { opacity: 1; pointer-events: all; }
+  .modal {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+    padding: 28px; width: 480px; max-width: 96vw; box-shadow: var(--shadow);
+    transform: translateY(20px); transition: transform .2s;
+  }
+  .modal-overlay.open .modal { transform: translateY(0); }
+  .modal-title { font-family: 'Gowun Dodum', serif; font-size: 20px; color: var(--accent); margin-bottom: 20px; }
+  .form-group { margin-bottom: 16px; }
+  .form-label { font-size: 12px; letter-spacing: 1px; color: var(--text-dim); margin-bottom: 6px; display: block; }
+  .form-input {
+    width: 100%; padding: 10px 14px; background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 8px; color: var(--text); font-size: 14px; font-family: 'Noto Sans KR', sans-serif;
+    outline: none; transition: border-color .2s;
+  }
+  .form-input:focus { border-color: var(--accent); }
+  .emoji-picker { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .emoji-opt {
+    width: 36px; height: 36px; display: flex; align-items: center; justify-content: center;
+    border-radius: 8px; cursor: pointer; font-size: 18px; border: 2px solid transparent;
+    background: var(--surface2); transition: all .15s;
+  }
+  .emoji-opt:hover { background: var(--border); }
+  .emoji-opt.selected { border-color: var(--accent); background: rgba(200,169,126,.15); }
+  .form-row { display: flex; gap: 12px; }
+  .form-row .form-group { flex: 1; }
+  .modal-btns { display: flex; gap: 10px; margin-top: 20px; }
+  .btn-primary {
+    flex: 1; padding: 10px; background: var(--accent); color: var(--bg); border: none;
+    border-radius: 8px; font-size: 14px; font-weight: 700; cursor: pointer; transition: opacity .2s;
+  }
+  .btn-primary:hover { opacity: .85; }
+  .btn-cancel {
+    padding: 10px 20px; background: transparent; color: var(--text-dim);
+    border: 1px solid var(--border); border-radius: 8px; font-size: 14px; cursor: pointer; transition: all .2s;
+  }
+  .btn-cancel:hover { border-color: var(--text-dim); color: var(--text); }
+  .btn-delete {
+    padding: 10px 16px; background: transparent; color: #e07070;
+    border: 1px solid #e07070; border-radius: 8px; font-size: 14px; cursor: pointer; transition: all .2s;
+  }
+  .btn-delete:hover { background: rgba(224,112,112,.1); }
+
+  /* ── Holiday Modal ── */
+  .holiday-list { max-height: 180px; overflow-y: auto; margin-top: 8px; }
+  .holiday-item {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 10px; border-radius: 8px; background: var(--surface2); margin-bottom: 6px;
+  }
+  .holiday-item-text { font-size: 13px; color: var(--holiday); }
+  .holiday-item-date { font-size: 12px; color: var(--text-dim); margin-left: 8px; }
+  .holiday-del { background: none; border: none; color: var(--text-dim); cursor: pointer; font-size: 16px; }
+  .holiday-del:hover { color: #e07070; }
+
+  /* ── Scrollbar ── */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: #3a3a50; }
+
+  /* ── Responsive ── */
+  @media (max-width: 768px) {
+    .sidebar { display: none; }
+    .calendar-area { padding: 16px; }
+    .week-grid { grid-template-columns: repeat(7, 1fr); gap: 4px; }
+    .week-day-col { padding: 8px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-title">현진's Calendar <span>✦</span></div>
+  <div class="view-tabs">
+    <button class="view-tab active" onclick="setView('month')">월</button>
+    <button class="view-tab" onclick="setView('week')">주</button>
+    <button class="view-tab" onclick="setView('day')">일</button>
+  </div>
+</header>
+
+<div class="main">
+  <aside class="sidebar">
+    <div class="sidebar-section">
+      <div class="mini-nav">
+        <button onclick="miniPrev()">‹</button>
+        <span class="mini-month" id="miniMonthLabel"></span>
+        <button onclick="miniNext()">›</button>
+      </div>
+      <div class="mini-cal" id="miniCal"></div>
+    </div>
+    <div class="sidebar-section">
+      <div class="sidebar-label">오늘의 일정</div>
+      <div id="sidebarToday"></div>
+    </div>
+    <div class="sidebar-section" style="margin-top:auto">
+      <button class="add-event-btn" onclick="openAddModal()">＋ 일정 추가</button>
+      <div style="height:8px"></div>
+      <button class="add-holiday-btn" onclick="openHolidayModal()">🎌 휴일 관리</button>
+    </div>
+  </aside>
+
+  <div class="calendar-area">
+    <div class="cal-nav">
+      <button class="cal-nav-btn" onclick="navPrev()">←</button>
+      <div class="cal-title" id="calTitle"></div>
+      <button class="today-btn" onclick="goToday()">오늘</button>
+      <button class="cal-nav-btn" onclick="navNext()">→</button>
+    </div>
+    <div id="calBody"></div>
+  </div>
+</div>
+
+<!-- Event Modal -->
+<div class="modal-overlay" id="eventModal">
+  <div class="modal">
+    <div class="modal-title" id="modalTitle">새 일정 추가</div>
+    <div class="form-group">
+      <label class="form-label">일정 제목</label>
+      <input class="form-input" id="evTitle" placeholder="일정 이름을 입력하세요" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">아이콘</label>
+      <div class="emoji-picker" id="emojiPicker"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">시작일</label>
+        <input class="form-input" id="evStart" type="date" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">종료일 (연속일정)</label>
+        <input class="form-input" id="evEnd" type="date" />
+      </div>
+    </div>
+    <div class="modal-btns">
+      <button class="btn-cancel" onclick="closeEventModal()">취소</button>
+      <button class="btn-delete" id="btnDelete" onclick="deleteEvent()" style="display:none">삭제</button>
+      <button class="btn-primary" onclick="saveEvent()">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- Holiday Modal -->
+<div class="modal-overlay" id="holidayModal">
+  <div class="modal">
+    <div class="modal-title">🎌 휴일 관리</div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">날짜</label>
+        <input class="form-input" id="holDate" type="date" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">휴일 이름</label>
+        <input class="form-input" id="holName" placeholder="예: 크리스마스" />
+      </div>
+    </div>
+    <button class="btn-primary" onclick="addHoliday()" style="margin-bottom:16px">추가</button>
+    <div class="sidebar-label">등록된 휴일</div>
+    <div class="holiday-list" id="holidayList"></div>
+    <div class="modal-btns" style="margin-top:16px">
+      <button class="btn-cancel" onclick="closeHolidayModal()">닫기</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const EMOJIS = ['✈️','🏖️','🎉','📚','💼','🤝','🏥','🎂','🏋️','🍽️','🎵','🛒','💊','🎮','💰','🌿','🐾','❤️','📝','🏠','🚗','📞','🌍','⭐','🎓','🔧','🎨','☕'];
+
+let view = 'month';
+let currentDate = new Date();
+let miniDate = new Date();
+let events = JSON.parse(localStorage.getItem('hyeonjin_events') || '[]');
+let holidays = JSON.parse(localStorage.getItem('hyeonjin_holidays') || '[]');
+let editingId = null;
+let selectedEmoji = '📝';
+
+const fmt = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const today = () => fmt(new Date());
+
+function getEventsForDate(dateStr) {
+  return events.filter(ev => {
+    if (ev.end && ev.end !== ev.start) return dateStr >= ev.start && dateStr <= ev.end;
+    return ev.start === dateStr;
+  });
+}
+function getHolidayForDate(dateStr) { return holidays.find(h => h.date === dateStr); }
+function saveData() {
+  localStorage.setItem('hyeonjin_events', JSON.stringify(events));
+  localStorage.setItem('hyeonjin_holidays', JSON.stringify(holidays));
+}
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2); }
+
+const DOW_KR = ['일','월','화','수','목','금','토'];
+const MONTHS_KR = ['1월','2월','3월','4월','5월','6월','7월','8월','9월','10월','11월','12월'];
+
+function setView(v) {
+  view = v;
+  document.querySelectorAll('.view-tab').forEach((t,i) => t.classList.toggle('active', ['month','week','day'][i] === v));
+  render();
+}
+function navPrev() {
+  if (view === 'month') currentDate.setMonth(currentDate.getMonth()-1);
+  else if (view === 'week') currentDate.setDate(currentDate.getDate()-7);
+  else currentDate.setDate(currentDate.getDate()-1);
+  render();
+}
+function navNext() {
+  if (view === 'month') currentDate.setMonth(currentDate.getMonth()+1);
+  else if (view === 'week') currentDate.setDate(currentDate.getDate()+7);
+  else currentDate.setDate(currentDate.getDate()+1);
+  render();
+}
+function goToday() { currentDate = new Date(); render(); }
+function miniPrev() { miniDate.setMonth(miniDate.getMonth()-1); renderMini(); }
+function miniNext() { miniDate.setMonth(miniDate.getMonth()+1); renderMini(); }
+
+function render() {
+  renderMini();
+  renderSidebarToday();
+  if (view === 'month') renderMonth();
+  else if (view === 'week') renderWeek();
+  else renderDay();
+}
+
+function renderMonth() {
+  const y = currentDate.getFullYear(), m = currentDate.getMonth();
+  document.getElementById('calTitle').textContent = `${y}년 ${MONTHS_KR[m]}`;
+  const first = new Date(y, m, 1);
+  const startDow = first.getDay();
+  const daysInMonth = new Date(y, m+1, 0).getDate();
+  const prevDays = new Date(y, m, 0).getDate();
+  let html = `<table class="month-grid"><thead><tr>`;
+  DOW_KR.forEach(d => html += `<th>${d}</th>`);
+  html += `</tr></thead><tbody>`;
+  let day = 1 - startDow;
+  for (let r = 0; r < 6; r++) {
+    html += '<tr>';
+    for (let c = 0; c < 7; c++, day++) {
+      let cellDay = day, cellMonth = m, cellYear = y, otherMonth = false;
+      if (day < 1) { cellDay = prevDays + day; cellMonth = m-1; otherMonth = true; }
+      else if (day > daysInMonth) { cellDay = day - daysInMonth; cellMonth = m+1; otherMonth = true; }
+      if (cellMonth < 0) { cellMonth = 11; cellYear--; }
+      if (cellMonth > 11) { cellMonth = 0; cellYear++; }
+      const dateStr = `${cellYear}-${String(cellMonth+1).padStart(2,'0')}-${String(cellDay).padStart(2,'0')}`;
+      const isToday = dateStr === today();
+      const hol = getHolidayForDate(dateStr);
+      const dayEvs = getEventsForDate(dateStr);
+      const isSun = c === 0, isSat = c === 6;
+      let cls = 'month-cell';
+      if (otherMonth) cls += ' other-month';
+      if (isToday) cls += ' today';
+      if (hol) cls += ' holiday-cell';
+      html += `<td class="${cls}" onclick="clickDay('${dateStr}')">`;
+      html += `<div class="day-num"><span class="num" style="${isSun||hol?'color:var(--holiday)':isSat?'color:var(--accent2)':''}">${cellDay}</span>`;
+      if (hol) html += `<span class="holiday-label">${hol.name}</span>`;
+      html += `</div>`;
+      dayEvs.slice(0,3).forEach(ev => {
+        html += `<div class="event-chip${ev.done?' done-chip':''}" onclick="event.stopPropagation();openEditModal('${ev.id}')">`;
+        html += `<span class="chip-emoji">${ev.emoji}</span><span class="chip-title">${ev.title}</span></div>`;
+      });
+      if (dayEvs.length > 3) html += `<div class="more-chip">+${dayEvs.length-3} 더보기</div>`;
+      html += `</td>`;
+    }
+    html += '</tr>';
+    if (day > daysInMonth && r >= 4) break;
+  }
+  html += '</tbody></table>';
+  document.getElementById('calBody').innerHTML = html;
+}
+
+function renderWeek() {
+  const cd = new Date(currentDate);
+  const weekStart = new Date(cd); weekStart.setDate(cd.getDate() - cd.getDay());
+  const weekEnd = new Date(weekStart); weekEnd.setDate(weekStart.getDate()+6);
+  document.getElementById('calTitle').textContent =
+    `${weekStart.getFullYear()}년 ${MONTHS_KR[weekStart.getMonth()]} ${weekStart.getDate()}일 – ${weekEnd.getDate()}일`;
+  let html = `<div class="week-grid">`;
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(weekStart); d.setDate(weekStart.getDate()+i);
+    const dateStr = fmt(d);
+    const isToday = dateStr === today();
+    const hol = getHolidayForDate(dateStr);
+    const dayEvs = getEventsForDate(dateStr);
+    html += `<div class="week-day-col${isToday?' today-col':''}">`;
+    html += `<div class="week-day-header"><div class="week-day-name" style="${i===0?'color:var(--holiday)':i===6?'color:var(--accent2)':''}">${DOW_KR[i]}</div>`;
+    html += `<div class="week-day-num">${d.getDate()}</div>`;
+    if (hol) html += `<div style="font-size:10px;color:var(--holiday);margin-top:2px">${hol.name}</div>`;
+    html += `</div>`;
+    dayEvs.forEach(ev => {
+      html += `<div class="week-event${ev.done?' done-event':''}" onclick="openEditModal('${ev.id}')">`;
+      html += `<span class="we-emoji">${ev.emoji}</span><span class="we-title">${ev.title}</span>`;
+      html += `<span class="we-check" onclick="event.stopPropagation();toggleDone('${ev.id}')">${ev.done?'✅':'⬜'}</span></div>`;
+    });
+    html += `</div>`;
+  }
+  html += `</div>`;
+  document.getElementById('calBody').innerHTML = html;
+}
+
+function renderDay() {
+  const dateStr = fmt(currentDate);
+  const y = currentDate.getFullYear(), m = currentDate.getMonth(), d = currentDate.getDate();
+  document.getElementById('calTitle').textContent = `${y}년 ${MONTHS_KR[m]} ${d}일`;
+  const hol = getHolidayForDate(dateStr);
+  const dayEvs = getEventsForDate(dateStr);
+  const dowName = DOW_KR[currentDate.getDay()];
+  let html = `<div class="day-view"><div class="day-header">`;
+  html += `<div class="day-header-date">${m+1}월 ${d}일</div>`;
+  html += `<div class="day-header-day">${y}년 ${dowName}요일${hol?` · <span style="color:var(--holiday)">${hol.name}</span>`:''}</div></div>`;
+  if (dayEvs.length === 0) {
+    html += `<div class="no-events"><div class="no-emoji">🌿</div>오늘은 일정이 없어요</div>`;
+  } else {
+    dayEvs.forEach(ev => {
+      const isMulti = ev.end && ev.end !== ev.start;
+      html += `<div class="day-event-card${ev.done?' done-card':''}" onclick="openEditModal('${ev.id}')">`;
+      html += `<div class="day-event-emoji">${ev.emoji}</div><div class="day-event-info">`;
+      html += `<div class="day-event-title">${ev.title}</div>`;
+      if (isMulti) html += `<div class="day-event-range">${ev.start} ~ ${ev.end}</div>`;
+      html += `</div><span class="day-event-check" onclick="event.stopPropagation();toggleDone('${ev.id}')">${ev.done?'✅':'⬜'}</span></div>`;
+    });
+  }
+  html += `</div>`;
+  document.getElementById('calBody').innerHTML = html;
+}
+
+function renderMini() {
+  const y = miniDate.getFullYear(), m = miniDate.getMonth();
+  document.getElementById('miniMonthLabel').textContent = `${y}.${String(m+1).padStart(2,'0')}`;
+  const first = new Date(y, m, 1).getDay();
+  const daysInMonth = new Date(y, m+1, 0).getDate();
+  let html = `<div class="mini-cal-grid">`;
+  DOW_KR.forEach(d => html += `<div class="mini-dow">${d}</div>`);
+  for (let i = 0; i < first; i++) html += `<div class="mini-day other-month"></div>`;
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dateStr = `${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const isToday = dateStr === today();
+    const isSel = fmt(currentDate) === dateStr;
+    const hasEv = getEventsForDate(dateStr).length > 0;
+    const hol = getHolidayForDate(dateStr);
+    let cls = 'mini-day';
+    if (isToday) cls += ' today';
+    else if (isSel) cls += ' selected';
+    if (hol) cls += ' holiday-mini';
+    if (hasEv) cls += ' has-event';
+    html += `<div class="${cls}" onclick="miniClickDay('${dateStr}',${d})">${d}</div>`;
+  }
+  html += `</div>`;
+  document.getElementById('miniCal').innerHTML = html;
+}
+
+function miniClickDay(dateStr) {
+  currentDate = new Date(dateStr + 'T12:00:00');
+  render();
+}
+
+function renderSidebarToday() {
+  const t = today();
+  const todayEvs = getEventsForDate(t);
+  const el = document.getElementById('sidebarToday');
+  if (todayEvs.length === 0) {
+    el.innerHTML = `<div style="color:var(--text-dim);font-size:13px;padding:8px 0">오늘 일정이 없어요 🌿</div>`;
+    return;
+  }
+  el.innerHTML = todayEvs.map(ev => `
+    <div class="agenda-item" onclick="openEditModal('${ev.id}')">
+      <span class="agenda-emoji">${ev.emoji}</span>
+      <div class="agenda-text"><div class="agenda-title${ev.done?' done':''}">${ev.title}</div></div>
+      <span class="agenda-check" onclick="event.stopPropagation();toggleDone('${ev.id}')">${ev.done?'✅':'⬜'}</span>
+    </div>`).join('');
+}
+
+function buildEmojiPicker() {
+  document.getElementById('emojiPicker').innerHTML = EMOJIS.map(e =>
+    `<div class="emoji-opt${e===selectedEmoji?' selected':''}" onclick="selectEmoji('${e}')">${e}</div>`
+  ).join('');
+}
+function selectEmoji(e) {
+  selectedEmoji = e;
+  document.querySelectorAll('.emoji-opt').forEach(el => el.classList.toggle('selected', el.textContent === e));
+}
+
+function openAddModal(dateStr) {
+  editingId = null;
+  document.getElementById('modalTitle').textContent = '새 일정 추가';
+  document.getElementById('evTitle').value = '';
+  selectedEmoji = '📝';
+  const d = dateStr || fmt(currentDate);
+  document.getElementById('evStart').value = d;
+  document.getElementById('evEnd').value = d;
+  document.getElementById('btnDelete').style.display = 'none';
+  buildEmojiPicker();
+  document.getElementById('eventModal').classList.add('open');
+}
+function openEditModal(id) {
+  const ev = events.find(e => e.id === id);
+  if (!ev) return;
+  editingId = id;
+  document.getElementById('modalTitle').textContent = '일정 수정';
+  document.getElementById('evTitle').value = ev.title;
+  selectedEmoji = ev.emoji;
+  document.getElementById('evStart').value = ev.start;
+  document.getElementById('evEnd').value = ev.end || ev.start;
+  document.getElementById('btnDelete').style.display = '';
+  buildEmojiPicker();
+  document.getElementById('eventModal').classList.add('open');
+}
+function closeEventModal() { document.getElementById('eventModal').classList.remove('open'); }
+
+function saveEvent() {
+  const title = document.getElementById('evTitle').value.trim();
+  const start = document.getElementById('evStart').value;
+  const end = document.getElementById('evEnd').value;
+  if (!title || !start) return;
+  if (editingId) {
+    const ev = events.find(e => e.id === editingId);
+    if (ev) { ev.title = title; ev.emoji = selectedEmoji; ev.start = start; ev.end = end >= start ? end : start; }
+  } else {
+    events.push({ id: uid(), title, emoji: selectedEmoji, start, end: end >= start ? end : start, done: false });
+  }
+  saveData(); closeEventModal(); render();
+}
+function deleteEvent() {
+  if (!editingId) return;
+  events = events.filter(e => e.id !== editingId);
+  saveData(); closeEventModal(); render();
+}
+function toggleDone(id) {
+  const ev = events.find(e => e.id === id);
+  if (ev) { ev.done = !ev.done; saveData(); render(); }
+}
+
+function openHolidayModal() {
+  renderHolidayList();
+  document.getElementById('holDate').value = fmt(currentDate);
+  document.getElementById('holName').value = '';
+  document.getElementById('holidayModal').classList.add('open');
+}
+function closeHolidayModal() { document.getElementById('holidayModal').classList.remove('open'); render(); }
+function addHoliday() {
+  const date = document.getElementById('holDate').value;
+  const name = document.getElementById('holName').value.trim();
+  if (!date || !name) return;
+  holidays = holidays.filter(h => h.date !== date);
+  holidays.push({ date, name });
+  holidays.sort((a,b) => a.date.localeCompare(b.date));
+  saveData(); renderHolidayList();
+}
+function removeHoliday(date) {
+  holidays = holidays.filter(h => h.date !== date);
+  saveData(); renderHolidayList();
+}
+function renderHolidayList() {
+  const el = document.getElementById('holidayList');
+  if (holidays.length === 0) { el.innerHTML = `<div style="color:var(--text-dim);font-size:13px;padding:8px 0">등록된 휴일이 없습니다</div>`; return; }
+  el.innerHTML = holidays.map(h => `
+    <div class="holiday-item">
+      <span class="holiday-item-text">${h.name}</span>
+      <span class="holiday-item-date">${h.date}</span>
+      <button class="holiday-del" onclick="removeHoliday('${h.date}')">✕</button>
+    </div>`).join('');
+}
+
+function clickDay(dateStr) {
+  currentDate = new Date(dateStr + 'T12:00:00');
+  if (view === 'month') openAddModal(dateStr);
+  else render();
+}
+
+document.getElementById('eventModal').addEventListener('click', e => { if (e.target === e.currentTarget) closeEventModal(); });
+document.getElementById('holidayModal').addEventListener('click', e => { if (e.target === e.currentTarget) closeHolidayModal(); });
+
+render();
+</script>
+</body>
+</html>
